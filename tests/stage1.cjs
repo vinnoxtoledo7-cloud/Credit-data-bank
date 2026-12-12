@@ -51,7 +51,7 @@ function fake(){
  const go=f=>p.goto('https://test.local/'+f+'.html');
  const has=async(sel,str)=>p.waitForFunction(([s,t])=>document.querySelector(s)?.textContent.includes(t),[sel,str]);
  const fit=async()=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),p.url()+' width '+p.viewportSize().width);
- for(const width of [360,390,768,1366]){
+ for(const width of [320,360,390,430,768,1024,1366]){
  await p.setViewportSize({width,height:840});
  await go('index');await has('#balance-amount','35,01');await fit();
  await has('#today-in','50,00');await has('#today-out','25,00');

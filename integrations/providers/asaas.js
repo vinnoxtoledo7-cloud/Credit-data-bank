@@ -12,5 +12,5 @@ export function createAsaasSandbox({apiKey,fetchImpl=fetch,timeoutMs=8000}={}){
   }
  }
  const id=value=>{if(typeof value!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(value))throw Error('invalid_resource_id');return value;};
- return Object.freeze({provider:'asaas',mode:'SANDBOX',getBalance:()=>get('/finance/balance'),getStatement:({offset=0,limit=50}={})=>{if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error('invalid_pagination');return get('/financialTransactions?offset='+offset+'&limit='+limit);},getCharge:paymentId=>get('/payments/'+id(paymentId)),getPixQrCode:paymentId=>get('/payments/'+id(paymentId)+'/pixQrCode')});
+ return Object.freeze({provider:'asaas',mode:'SANDBOX',getBalance:()=>get('/finance/balance'),getStatement:({offset=0,limit=50}={})=>{if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error('invalid_pagination');return get('/financialTransactions?offset='+offset+'&limit='+limit);},getTransfer:transferId=>get('/transfers/'+id(transferId)),listPixKeys:()=>get('/pix/addressKeys'),getPixTransaction:pixId=>get('/pix/transactions/'+id(pixId)),getCharge:paymentId=>get('/payments/'+id(paymentId)),getPixQrCode:paymentId=>get('/payments/'+id(paymentId)+'/pixQrCode')});
 }
