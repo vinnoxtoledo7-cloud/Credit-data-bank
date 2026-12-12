@@ -58,6 +58,10 @@ export function securitySettings(root,auth,resume){
      image.alt='QR para configurar o autenticador';
      image.src=factor.totp.qr_code;
      setup.append(document.createElement('br'),image);
+     const manual=document.createElement('details'),label=document.createElement('summary'),key=document.createElement('code');
+     label.textContent='Configurar manualmente neste aparelho';
+     key.textContent=factor.totp.secret;key.style.overflowWrap='anywhere';
+     manual.append(label,key);setup.append(manual);
    }catch{box.textContent='Não foi possível ativar o autenticador.'}
    finally{button.disabled=false}
  };
