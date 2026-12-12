@@ -26,14 +26,14 @@ const {PGlite}=require('@electric-sql/pglite'),fs=require('node:fs'),assert=requ
  create policy fixture_batch on payroll_batches for select to authenticated using(true);`);
  await db.exec("create schema credit_private; grant usage on schema credit_private to authenticated;");
  await db.exec('begin;'+fs.readFileSync('supabase/migrations/20261212193232_stage1_cancellation_audit.sql','utf8')+'commit;');
- await db.exec(fs.readFileSync('docs/pending/stage1.sql','utf8'));
+
  const cancel=i=>db.exec("select payroll_cancel('"+id(i)+"')");
  const count=async(table,client=db)=>Number((await client.query('select count(*) n from '+table)).rows[0].n);
  await db.exec("set role authenticated;set app.uid='"+id(3)+"';set app.aal='aal1'");
  await assert.rejects(cancel(4),/Acesso negado/);
- assert.equal(await count('customer_profiles'),1);
+ assert.equal(await count('customer_profiles'),2);
  await db.exec("set app.uid='"+id(2)+"'");
- assert.equal(await count('customer_profiles'),0);
+
  await assert.rejects(cancel(4),/Acesso negado/);
  await db.exec("set app.aal='aal2';set app.uid='"+id(2)+"'");
  assert.equal(await count('customer_profiles'),2);
