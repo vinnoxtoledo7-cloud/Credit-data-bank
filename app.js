@@ -53,7 +53,7 @@ function renderPage(){const el=document.getElementById('page-content');if(!el)re
  if(page==='statement')el.innerHTML=`<div class="card panel"><h2>Extrato</h2><p>Consulte os lançamentos de homologação. Nenhum valor é real.</p><a class="btn" href="credit-accounts-ledger.html">Extrato fictício</a> <a class="btn secondary" href="credit-clients.html">Histórico e comprovantes simulados</a></div>`;
  if(page==='cards')el.innerHTML=`<div class="card panel"><h2>Cartões</h2><p>Emissão e gestão de cartões dependem de fornecedor e homologação.</p><span class="status">Nenhum cartão emitido</span></div>`;
  if(page==='settings')el.innerHTML=`<div class="card panel"><h2>Segurança</h2><p>Conta autenticada: ${safe(user.email)}</p><p>Para administrar cadastros e conciliações, ative a verificação em duas etapas. Não compartilhe credenciais. Use uma senha exclusiva.</p><button class="btn secondary" id="reset-auth">Enviar link de redefinição de senha</button><div id="settings-msg"></div></div>`;
- if(page==='settings')securitySettings(el,db.auth,init);
+ if(page==='settings')securitySettings(el,db.auth,async()=>{page='home';await init()});
  if(page==='profile')renderProfile(el);
  if(page==='admin'&&admin)renderAdmin(el);
  app.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{page=b.dataset.go;shell()});const reset=document.getElementById('reset-auth');if(reset)reset.onclick=async()=>{reset.disabled=true;const{error}=await db.auth.resetPasswordForEmail(user.email,{redirectTo:location.origin});document.getElementById('settings-msg').innerHTML=feedback(error?'Não foi possível enviar.':'Se o e-mail estiver cadastrado, você receberá instruções.',!error);reset.disabled=false};
