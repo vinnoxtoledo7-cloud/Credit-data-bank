@@ -20,6 +20,12 @@ end $$;
 reset role;
 insert into public.admin_members(user_id) values('99000000-0000-4000-8000-000000000001');
 set local role authenticated;
+do $$begin
+ begin perform public.credit_reconciliation_report();raise exception 'Missing MFA guard';
+ exception when raise_exception then if sqlerrm<>'Segundo fator obrigatório' then raise;end if;end;
+end$$;
+select set_config('request.jwt.claims','{"aal":"aal2","sub":"99000000-0000-4000-8000-000000000001"}',true);
 do $$ declare r jsonb;begin r:=public.credit_reconciliation_report();if jsonb_typeof(r->'findings')<>'array' then raise exception 'Invalid report';end if;end $$;
 rollback;
 select 'PASS: injected credit failure rolls back debit and transfer; reconciliation enforces admin access; fixtures and trigger rolled back' result;
+
