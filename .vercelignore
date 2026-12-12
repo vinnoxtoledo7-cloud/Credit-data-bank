@@ -1,0 +1,8 @@
+*.zip
+tests/
+docs/
+supabase/
+scripts/
+*.md
+**/*.sql
+credit-payroll-access-check.txt

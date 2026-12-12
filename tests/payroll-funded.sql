@@ -22,7 +22,7 @@ select set_config('request.jwt.claim.sub','',true);
 select pg_temp.expect_error('select public.payroll_approve(null)','Autenticação obrigatória');
 select pg_temp.expect_error('select public.payroll_assign_approver(null,null,null)','Autenticação obrigatória');
 select pg_temp.expect_error('select public.payroll_submit(null)','Autenticação obrigatória');
-select pg_temp.expect_error('select public.payroll_simulate_payment(null)','Autenticação obrigatória');
+select pg_temp.expect_error('select public.payroll_simulate_funded(null,null)','Autenticação obrigatória');
 select pg_temp.expect_error('select public.credit_demo_entry(null,null,null,null)','Autenticação obrigatória');
 select pg_temp.expect_error('select public.credit_demo_transfer(null,null,null,null)','Autenticação obrigatória');
 select set_config('request.jwt.claim.sub','11000000-0000-4000-8000-000000000001',true);
