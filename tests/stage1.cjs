@@ -10,7 +10,8 @@ function fake(){
  const accounts=['a','b'].map(id=>({id,owner_id:'me',account_type:'PF',display_name:'Conta '+id,status:'sandbox'}));
  const entries=Array.from({length:26},(_,i)=>({id:'item'+i,description:'registro '+i,created_at:new Date().toISOString(),amount:i?-1:50,account_id:'a'}));
  const tables={
- payroll_batches:[{id:'batch',company_id:'company',status:'approved',competence:'12/2026'}],
+ admin_members:[{user_id:'admin'}],payroll_cancellations:[],
+ payroll_batches:[{id:'draft',company_id:'company',status:'draft',created_by:'me',competence:'11/2026'},{id:'batch',company_id:'company',status:'approved',competence:'12/2026'}],
  payroll_batch_items:[{batch_id:'batch',employee_id:'emp',net_amount:25}],
  payroll_employees:[{id:'emp',full_name:'Teste',company_id:'company',payment_method:'pix'}],
  payroll_payment_simulations:[{id:'sim',batch_id:'batch',item_count:1,total_amount:25,simulated_at:new Date().toISOString()}],
@@ -23,6 +24,7 @@ function fake(){
  challengeAndVerify:async({code})=>{if(code!=='123456')throw Error();window.step=false;return ok({})}
  }},
  rpc:async(name,p)=>{
+ if(name==='payroll_cancel'){tables.payroll_cancellations.push({batch_id:p.p_batch,cancelled_at:new Date().toISOString()});return ok(null)}
  if(name==='credit_account_balances')return window.fail?{error:true}:ok([{account_id:'a',balance:'25.00'},{account_id:'b',balance:'10.01'}]);
  if(name==='credit_beneficiary_save'){tables.credit_beneficiaries.push({id:'fav',account_id:p.p_account,nickname:p.p_nickname,recipient_name:'Teste',owner_id:'me'});return ok({id:'fav'})}
  throw Error(name);
@@ -66,6 +68,13 @@ function fake(){
  await p.setInputFiles('#csv',{name:'dados.xlsx',mimeType:'application/octet-stream',buffer:fixture});await p.click('#preview');await has('#importpreview','001');await fit();
  console.log(width,'OK');
  }
+ await go('payroll-batches');
+ await p.click('[data-batch=draft]');await has('#approvalstatus','Rascunho');
+ p.once('dialog',d=>d.accept());
+ await p.click('#cancelbatch');await has('#approvalstatus','Cancelada');
+ for(const id of ['itemform','cancelbatch','submitbatch','approvebatch'])assert(await p.isHidden('#'+id));
+ await p.click('[data-batch=batch]');await has('#approvalstatus','Dupla aprovação');assert(await p.isHidden('#cancelbatch'));
+ await go('admin-console');await has('#message','segundo fator');assert(await p.isHidden('#panel'));
  await go('payroll-payments');
  await has('#reports','Relatório');
  for(const selector of ['#reports button','#items button']){
