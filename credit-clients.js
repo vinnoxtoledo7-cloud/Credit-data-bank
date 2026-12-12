@@ -1,3 +1,4 @@
+import {returnForVerification} from './shared/security.js';
 import {receiptLines,downloadPDF} from './shared/receipts.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.10';
 const db = createClient('https://jruspbiljejmknjvnesd.supabase.co', 'sb_publishable_02sp2eGomD108oDM1Be8yg_-z7URJmT');
@@ -12,7 +13,7 @@ async function checked(query) { const {data,error} = await query; if(error) thro
 async function run(action) { try {await action();} catch(e) {message('Não foi possível concluir: ' + e.message);} }
 async function init() {
   const {data,error} = await db.auth.getUser(); user = data?.user;
-  el('login').hidden=!!user; el('work').hidden=!user; el('logout').hidden=!user;
+  if(user && await returnForVerification(db.auth))return;el('login').hidden=!!user; el('work').hidden=!user; el('logout').hidden=!user;
   if(user) await refresh(); else if(error && error.name!=='AuthSessionMissingError') message('Entre novamente para continuar.');
 }
 async function loadAccounts() {
@@ -81,3 +82,4 @@ el('refresh').onclick=()=>run(refresh);el('direction').onchange=()=>run(()=>hist
 el('logout').onclick=()=>run(async()=>{await checked(db.auth.signOut());location.reload();});
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){el('work').hidden=true;el('login').hidden=false;el('logout').hidden=true;el('receipt').close();el('review').close();}});
 run(init);
+
