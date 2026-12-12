@@ -16,15 +16,26 @@ function fake(){
  payroll_employees:[{id:'emp',full_name:'Teste',company_id:'company',payment_method:'pix'}],
  payroll_payment_simulations:[{id:'sim',batch_id:'batch',item_count:1,total_amount:25,simulated_at:new Date().toISOString()}],
  credit_accounts:accounts,credit_account_ledger:entries,payroll_companies:[{id:'company',name:'Empresa'}],credit_beneficiaries:[]};
+ if(location.search==='?scheduled'){
+ tables.payroll_batches[1].payment_timing='scheduled';tables.payroll_batches[1].scheduled_date='2099-01-01';tables.payroll_payment_simulations=[];
+ }
  const ok=data=>({data,error:null});
  return {
- auth:{getUser:async()=>ok({user:{id:window.isAdmin?'admin':'me',email:'qa@example.invalid'}}),onAuthStateChange(){},mfa:{
+ auth:{getUser:async()=>ok({user:{id:window.isAdmin?'admin':'me',email:'qa@example.invalid'}}),onAuthStateChange(fn){if(location.search==='?recover')queueMicrotask(()=>fn('PASSWORD_RECOVERY'))},
+ updateUser:async()=>{window.updates=(window.updates||0)+1;return window.updates===1?{error:true}:ok({})},
+ signOut:async({scope})=>{window.scope=scope;return ok({})},mfa:{
  getAuthenticatorAssuranceLevel:async()=>ok({currentLevel:window.verified?'aal2':'aal1',nextLevel:window.step?'aal2':'aal1'}),
  listFactors:async()=>ok({totp:window.isAdmin&&!window.verified?[]:[{id:'test'}]}),
  enroll:async()=>ok({id:'factor',totp:{qr_code:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"></svg>',secret:'FAKE'}}),
  challengeAndVerify:async({code})=>{if(code!=='123456')throw Error();window.step=false;window.verified=true;return ok({})}
  }},
  rpc:async(name,p)=>{
+ if(name==='credit_payroll_plan'){
+  if(p.action_name==='balances')return window.fail?{error:true}:ok(accounts.map((a,i)=>({account_id:a.id,balance:i?10.01:45,available:i?10.01:25,reserved:i?0:20,blocked:0,pending:0})));
+  if(p.action_name==='journal')return ok({operations:4,divergences:0,due:0,failed:0,reserved:1});
+  if(p.action_name==='status')return ok(window.reservation||{});
+  if(p.action_name==='reserve'||p.action_name==='cancel')return ok(window.reservation={account_id:'a',state:p.action_name==='reserve'?'reserved':'cancelled',amount:25});
+ }
  if(name==='credit_ops'){
   if(p.op==='history')return ok({});
   if(p.op==='submit'&&p.payload.accepted&&p.payload.sample.tipo==='PJ'&&p.payload.document==='04252011000110'){tables.customer_profiles[0].status='submitted';return ok({id:p.target})}
@@ -64,8 +75,8 @@ function fake(){
  for(const width of [320,360,390,430,768,1024,1366]){
  await p.setViewportSize({width,height:840});
  await go('index');await has('#balance-amount','35,01');await fit();
- await has('#today-in','50,00');await has('#today-out','25,00');
- await p.click('#toggle-balance');await has('#balance-amount','••••');
+ await has('#position','20,00');await has('#today-in','50,00');await has('#today-out','25,00');
+ await p.click('#toggle-balance');await has('#balance-amount','••••');assert.equal(await p.textContent('#position'),'');
  await p.evaluate(()=>{window.fail=true;window.dispatchEvent(new Event('focus'))});await has('.balance-caption','indisponível');
  await p.click('#toggle-balance');await has('#balance-amount','—');
  await go('credit-accounts-ledger');await has('#statement','item24');await fit();
@@ -105,6 +116,16 @@ function fake(){
    const [pdf]=await Promise.all([p.waitForEvent('download'),p.click(selector)]);
    assert(fs.readFileSync(await pdf.path(),'latin1').includes('SEM VALOR'));
  }
+ await p.goto('https://test.local/payroll-payments.html?scheduled');
+ await p.selectOption('#batch','batch');
+ await has('#schedule-area','Reservar e programar');p.once('dialog',d=>d.accept());await p.click('#schedule-area button');
+ await has('#schedule-area','Saldo reservado');assert(await p.isHidden('#simulate'));
+ p.once('dialog',d=>d.accept());await p.click('#schedule-area button');await has('#schedule-area','Reserva cancelada');
+ await p.goto('https://test.local/index.html?recover');
+ await p.fill('#recovery-form [name=password]','qa-example-1');await p.fill('#recovery-form [name=confirm]','qa-example-2');
+ await p.click('#recovery-form button');await has('#recovery-msg','não coincidem');assert.equal(await p.evaluate(()=>window.updates),undefined);
+ await p.fill('#recovery-form [name=confirm]','qa-example-1');await p.click('#recovery-form button');await has('#recovery-msg','Não foi possível');
+ await p.click('#recovery-form button');await p.waitForSelector('#auth-form');assert.equal(await p.evaluate(()=>window.scope),'global');
  await p.addInitScript(()=>{window.step=location.pathname==='/index.html'&&!location.search});
  await go('index');await p.fill('input[autocomplete=one-time-code]','000000');await p.click('form button');await has('[role=status]','Confira');
  await p.fill('input[autocomplete=one-time-code]','123456');await p.click('form button');await has('#balance-amount','35,01');

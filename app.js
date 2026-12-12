@@ -43,7 +43,7 @@ function renderPage(){const el=document.getElementById('page-content');if(!el)re
  if(page==='home'){
  const pending='…';
  const isPJ=profiles.some(p=>p.owner_id===user.id&&p.account_type==='PJ');
- el.innerHTML=`<section class="balance-card"><div class="balance-top"><span>Saldo simulado <button id="toggle-balance" class="eye" aria-label="Ocultar ou mostrar saldo">◉</button></span><span class="balance-mark">━</span></div><div class="balance-amount" id="balance-amount">…</div><div class="balance-caption">Consultando contas de homologação…</div><button class="balance-link" data-go="statement">▤ Ver extrato ›</button></section>
+ el.innerHTML=`<section class="balance-card"><div class="balance-top"><span>Disponível simulado <button id="toggle-balance" class="eye" aria-label="Ocultar ou mostrar saldo">◉</button></span><span class="balance-mark">━</span></div><div class="balance-amount" id="balance-amount">…</div><div id="position" style="font-size:12px;line-height:1.45"></div><div class="balance-caption">Consultando contas de homologação…</div><button class="balance-link" data-go="statement">▤ Ver extrato ›</button></section>
  <section class="virtual-card" aria-label="Cartão demonstrativo"><div class="card-brand">credit<span>.</span></div><div class="card-side">${isPJ?'Cartão empresarial':'Cartão digital'}<br><strong>DEMO</strong></div><div class="card-bottom"><span>•••• ••••</span><span>Não emitido</span></div></section>
  <section class="quick-grid"><button class="quick" data-go="pix"><span>❖</span>Pix<i></i></button><button class="quick" data-go="accounts"><span>▥</span>Boletos<i></i></button><button class="quick" id="transfer-shortcut"><span>⇄</span>Transferir<i></i></button><button class="quick" data-go="accounts"><span>▤</span>Cobranças<i></i></button></section>
  <section class="white-panel"><h2>${isPJ?'Limite do cartão empresarial':'Cartão e limites'}</h2><div class="limit-cols"><div><small>Limite total</small><strong>Indisponível</strong></div><div><small>Utilizado</small><strong>R$ 0,00</strong></div><div><small>Disponível</small><strong>Indisponível</strong></div></div><div class="progress"><span></span></div><p class="micro">Cartão e crédito sujeitos a contratação e aprovação do parceiro financeiro.</p></section>
@@ -92,14 +92,36 @@ function renderAdmin(el,list=profiles,offset=0){
  }
 }
 async function refresh(){await loadProfiles()}
-async function init(){const {data:{user:authenticated},error}=await db.auth.getUser();if(error||!authenticated){user=null;publicView();return}if(await secondStep(app,db.auth,init))return;user=authenticated;const{data:a,error:err}=await db.from('admin_members').select('user_id').eq('user_id',user.id);admin=false;
+let recovering=false;
+async function init(){const {data:{user:authenticated},error}=await db.auth.getUser();if(recovering)return;if(error||!authenticated){user=null;publicView();return}if(await secondStep(app,db.auth,init)||recovering)return;user=authenticated;const{data:a,error:err}=await db.from('admin_members').select('user_id').eq('user_id',user.id);admin=false;
 if(!err&&a?.length){
  const assurance=await db.auth.mfa.getAuthenticatorAssuranceLevel();
  admin=!assurance.error&&assurance.data?.currentLevel==='aal2';
  if(!admin)page='settings';
 }
-try{await refresh()}catch{profiles=[]}shell()}
-function recoveryView(){stopDashboard?.();stopDashboard=null;app.innerHTML=`<section class="login card"><h1>Definir nova senha</h1><p>Crie uma senha exclusiva com pelo menos 8 caracteres.</p><form id="recovery-form"><label class="field"><span>Nova senha</span><input name="password" type="password" minlength="8" autocomplete="new-password" required></label><label class="field"><span>Confirmar senha</span><input name="confirm" type="password" minlength="8" autocomplete="new-password" required></label><button class="btn">Atualizar senha</button></form><div id="recovery-msg"></div></section>`;document.getElementById('recovery-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),pass=String(f.get('password'));if(pass!==f.get('confirm')){document.getElementById('recovery-msg').innerHTML=feedback('As senhas não coincidem.');return}const b=e.target.querySelector('button');b.disabled=true;const{error}=await db.auth.updateUser({password:pass});document.getElementById('recovery-msg').innerHTML=feedback(error?'Não foi possível atualizar a senha.':'Senha atualizada. Você já pode acessar sua conta.',!error);b.disabled=false;if(!error){await db.auth.signOut();publicView('login','Senha alterada. Faça login novamente.')}}}
-db.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY')setTimeout(recoveryView,0);if(event==='SIGNED_OUT'){user=null;profiles=[];admin=false;page="home";publicView()}});
+try{await refresh()}catch{profiles=[]}if(!recovering)shell()}
+async function recoveryView(){if(!recovering)return;stopDashboard?.();stopDashboard=null;app.replaceChildren();if(await secondStep(app,db.auth,recoveryView)||!recovering)return;stopDashboard=null;app.innerHTML=`<section class="login card"><h1>Definir nova senha</h1><p>Crie uma senha exclusiva com pelo menos 8 caracteres.</p><form id="recovery-form"><label class="field"><span>Nova senha</span><input name="password" type="password" minlength="8" autocomplete="new-password" required></label><label class="field"><span>Confirmar senha</span><input name="confirm" type="password" minlength="8" autocomplete="new-password" required></label><button class="btn">Atualizar senha</button></form><div id="recovery-msg"></div></section>`;document.getElementById('recovery-form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),pass=String(f.get('password'));if(pass!==f.get('confirm')){document.getElementById('recovery-msg').innerHTML=feedback('As senhas não coincidem.');return}const b=e.target.querySelector('button');b.disabled=true;const status=document.getElementById('recovery-msg');
+ let updated=false;
+ try{
+  if(!recovering)throw Error();
+  const {error}=await db.auth.updateUser({password:pass});
+  if(error)throw error;
+  updated=true;e.target.reset();e.target.hidden=true;
+  const signout=await db.auth.signOut({scope:'global'});
+  if(signout.error)throw signout.error;
+  recovering=false;publicView('login','Senha alterada. Faça login novamente.');
+ }catch{
+  if(updated){
+   status.textContent='Senha alterada. Não foi possível confirmar o encerramento das sessões. ';
+   const retry=document.createElement('button');retry.className='btn';retry.textContent='Encerrar sessões';
+   retry.onclick=async()=>{retry.disabled=true;try{const r=await db.auth.signOut({scope:'global'});if(!r.error)location.replace('/')}finally{retry.disabled=false}};
+   status.append(retry);
+  }else{status.textContent='Não foi possível atualizar a senha. Confira a conexão ou solicite um novo link.';b.disabled=false}
+ }
+}}
+db.auth.onAuthStateChange((event)=>{
+ if(event==='PASSWORD_RECOVERY'){recovering=true;setTimeout(recoveryView,0)}
+ if(event==='SIGNED_OUT'){recovering=false;user=null;profiles=[];admin=false;page='home';publicView()}
+});
 init().catch(()=>publicView('login','Não foi possível iniciar o portal. Tente novamente.'));
 

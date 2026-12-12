@@ -1,3 +1,4 @@
+import {plan} from './shared/plans.js';
 import {returnForVerification} from './shared/security.js';
 import {receiptLines,downloadPDF} from './shared/receipts.js';
 import {watchSession} from './shared/idle.js';
@@ -21,9 +22,9 @@ async function init() {
 }
 async function loadAccounts() {
   accounts = await checked(db.from('credit_accounts').select('id,display_name,account_type').eq('owner_id',user.id).eq('status','sandbox').order('created_at'));
-  const balances = await checked(db.rpc('credit_account_balances'));
+  const balances = await plan(db,'balances');
   const old=el('source').value; el('source').replaceChildren(); option(el('source'),'','Selecione a origem');
-  for(const a of accounts) option(el('source'),a.id,`${a.account_type} · ${a.display_name} · ${money(balances.find(b=>b.account_id===a.id)?.balance||0)}`);
+  for(const a of accounts) option(el('source'),a.id,`${a.account_type} · ${a.display_name} · disponível ${money(balances.find(b=>b.account_id===a.id)?.available||0)}`);
   if(accounts.some(a=>a.id===old)) el('source').value=old;
 }
 async function loadBeneficiaries() {
@@ -83,7 +84,7 @@ el('cancel').onclick=()=>el('review').close();el('review').addEventListener('can
 el('close-receipt').onclick=()=>el('receipt').close();el('print').onclick=()=>window.print();
 el('download').onclick=()=>downloadPDF(receiptText.split('\n'),'simulacao-'+receiptId);
 el('refresh').onclick=()=>run(refresh);el('direction').onchange=()=>run(()=>history());el('more').onclick=()=>run(async()=>{el('more').disabled=true;try{await history(false);}finally{el('more').disabled=false;}});
-el('logout').onclick=()=>run(async()=>{await checked(db.auth.signOut());location.reload();});
+el('logout').onclick=()=>run(async()=>{await checked(db.auth.signOut());location.replace('/');});
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){el('work').hidden=true;el('login').hidden=false;el('logout').hidden=true;el('receipt').close();el('review').close();}});
 run(init);
 
