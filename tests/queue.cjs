@@ -1,0 +1,26 @@
+const {PGlite}=require('@electric-sql/pglite'),fs=require('node:fs'),assert=require('node:assert/strict');
+(async()=>{
+ const {enqueueVerified:add,processSandboxJob:run}=await import('../integrations/providers/queue.js');
+ const db=new PGlite();
+ await db.exec('create schema baas_private;create role anon;create role authenticated;'+fs.readFileSync('supabase/migrations/20261115015457_durable_integration_jobs.sql','utf8'));
+ const event={provider:'mock',eventId:'e1',reference:'ref',raw:'{}'},yes=()=>true;
+ await assert.rejects(add(db,event,()=>false),/unverified/);
+ assert.equal(await add(db,event,yes),await add(db,event,yes));
+ await assert.rejects(add(db,{...event,raw:'changed'},yes),/conflict/);
+ const lookup=()=>{const common={provider:'mock',environment:'sandbox',status:'completed',amountCents:25};
+ return {internal:{...common,externalId:'ref'},external:{...common,id:'ref',confirmedByQuery:true}}};
+ assert.equal(await run(db,'mock',lookup),'processed');
+ assert.equal(await run(db,'mock',lookup),null);
+ await add(db,{...event,eventId:'e2'},yes);
+ assert.equal(await run(db,'mock',()=>{throw Error('private')}),'retry');
+ assert.equal(await run(db,'mock',lookup),null);
+ await db.exec("update baas_private.integration_jobs set available_at=now() where status='retry'");
+ assert.equal(await run(db,'mock',()=>{const r=lookup();r.external.amountCents++;return r}),'dead_letter');
+ await add(db,{...event,eventId:'e3'},yes);
+ await assert.rejects(run(db,'mock',async()=>{await db.exec("update baas_private.integration_jobs set lease_until=now() where status='processing'");return lookup()}),/lease_lost/);
+ assert.equal(await run(db,'mock',lookup),'processed');
+ const dump=await db.dumpDataDir('gzip');await db.close();
+ const copy=new PGlite({loadDataDir:dump});
+ assert.deepEqual((await copy.query("select status from baas_private.integration_jobs order by event_id")).rows.map(r=>r.status),['processed','dead_letter','processed']);
+ await copy.close();console.log('PASS queue');
+})().catch(e=>{console.error(e.message);process.exitCode=1});
