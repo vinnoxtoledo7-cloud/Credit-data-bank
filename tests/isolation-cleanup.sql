@@ -1,0 +1,8 @@
+begin;
+set local search_path=credit_qa_reservas;
+do $$begin if exists(select from cron.job where jobname like 'credit-qa-reservas-%') or (select count(*) from credit_qa_reservas.evidence)<>13 then raise exception 'QA state';end if;end $$;
+drop table credit_qa_reservas.credit_account_ledger,credit_qa_reservas.credit_accounts,credit_qa_reservas.credit_client_transfers,credit_qa_reservas.credit_demo_transfers,credit_qa_reservas.credit_beneficiaries,credit_qa_reservas.credit_audit_events,credit_qa_reservas.payroll_companies,credit_qa_reservas.payroll_batches,credit_qa_reservas.payroll_approval_events,credit_qa_reservas.payroll_payment_simulations,credit_qa_reservas.payroll_cancellations,credit_qa_reservas.demo_entry_requests,credit_qa_reservas.account_rules,credit_qa_reservas.payroll_orders,credit_qa_reservas.payroll_snapshots,credit_qa_reservas.evidence restrict;
+drop function credit_qa_reservas.credit_demo_entry,credit_qa_reservas.credit_demo_entry_idempotent,credit_qa_reservas.credit_demo_transfer,credit_qa_reservas.demo_transfer_idempotent,credit_qa_reservas.client_transfer,credit_qa_reservas.beneficiary_save,credit_qa_reservas.transfer_receipt,credit_qa_reservas.available_guard,credit_qa_reservas.guard_entry,credit_qa_reservas.run_payroll,credit_qa_reservas.payroll_simulate_funded,credit_qa_reservas.one_payroll_path restrict;
+drop schema credit_qa_reservas restrict;
+commit;
+select to_regnamespace('credit_qa_reservas') is null as removed;

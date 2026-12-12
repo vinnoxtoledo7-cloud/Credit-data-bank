@@ -1,3 +1,4 @@
+import {plan} from './plans.js';
 import {ops} from './cases.js';
 import {download,csvCell} from './receipts.js';
 const el=id=>document.getElementById(id);
@@ -26,6 +27,8 @@ export async function controls(db){
  let accounts=[];
  async function load(){
   const {events,audit,...stats}=await ops(db,'overview');
+  const journal=await plan(db,'journal');
+  Object.assign(stats,{'Operações no diário':journal.operations,'Divergências de partidas':journal.divergences,'Folhas reservadas':journal.reserved,'Vencidas na reserva':journal.due,'Agendamentos com falha':journal.failed});
   const metrics=box.querySelector('.metrics');metrics.replaceChildren();
   for(const [k,v] of Object.entries(stats)){
    const a=add(metrics,'article',k);

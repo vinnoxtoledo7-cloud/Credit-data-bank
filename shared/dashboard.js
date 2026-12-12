@@ -1,3 +1,4 @@
+import {plan} from './plans.js';
 const brl=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 const cents=n=>{
   if(n==null || !Number.isSafeInteger(Math.round(Number(n)*100))) throw Error();
@@ -12,23 +13,27 @@ export function dashboard(root,db,owner) {
   const output=['balance-amount','today-in','today-out'].map(id=>root.querySelector('#'+id));
   const eye=root.querySelector('#toggle-balance');
   const caption=root.querySelector('.balance-caption');
+  let detail='';
   let hidden=false, values=['…','…','…'], busy=false;
   function paint(){
     output.forEach((node,i)=>node.textContent=hidden?'••••••':values[i]);
+    root.querySelector('#position').textContent=hidden?'':detail;
     eye.setAttribute('aria-label',hidden?'Mostrar valores':'Ocultar valores');
   }
   eye.onclick=()=>{hidden=!hidden;paint()};
   async function refresh(){
     if(busy || !root.isConnected || document.hidden)return;
-    busy=true;
+    busy=true;detail='';
     try {
       const accounts=await rows(db.from('credit_accounts').select('id').eq('owner_id',owner).eq('status','sandbox'));
       const ids=accounts.map(x=>x.id);
       if(!ids.length){
         values=['—','—','—'];caption.textContent='Nenhuma conta simulada cadastrada';return;
       }
-      const balances=await rows(db.rpc('credit_account_balances'));
-      const sum=ids.reduce((s,id)=>s+cents(balances.find(x=>x.account_id===id)?.balance),0);
+      const balances=await plan(db,'balances');
+      const total=key=>ids.reduce((s,id)=>s+cents(balances.find(x=>x.account_id===id)?.[key]),0);
+      const sum=total('available');
+      detail='Contábil '+brl.format(total('balance')/100)+' · Reservado '+brl.format(total('reserved')/100)+' · Bloqueado '+brl.format(total('blocked')/100)+' · Pendente dentro da reserva '+brl.format(total('pending')/100);
       values=[brl.format(sum/100),'—','—'];
       caption.textContent='Total simulado de '+ids.length+' conta(s) · Hoje em Brasília';
       const start=new Date(Date.now()-10800000).toISOString().slice(0,10)+'T00:00:00-03:00';

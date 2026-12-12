@@ -1,3 +1,4 @@
+import {plan,breakdown} from './shared/plans.js';
 import {returnForVerification} from './shared/security.js';
 import {downloadPDF,download,csvCell} from './shared/receipts.js';
 import {watchSession} from './shared/idle.js';
@@ -41,12 +42,12 @@ async function statement(){
  try{
    const f=filters();
    if(!f.id)return;
-   const [r,totals]=await Promise.all([query(f).range(statementPage*25,statementPage*25+25),db.rpc('credit_account_balances')]);
+   const [r,totals]=await Promise.all([query(f).range(statementPage*25,statementPage*25+25),plan(db,'balances').then(data=>({data}))]);
    if(version!==revision)return;
    if(r.error||totals.error)throw Error();
    const fmt=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-   const balance=totals.data.find(x=>x.account_id===f.id)?.balance;
-   el('balance').textContent=balance==null?'Saldo indisponível':'Saldo fictício: '+fmt(balance);
+   const position=totals.data.find(x=>x.account_id===f.id),balance=position?.balance;
+   el('balance').textContent=balance==null?'Saldo indisponível':'Saldo contábil fictício: '+fmt(balance)+' · '+breakdown(position);
    statementRows=r.data.slice(0,25);
    el('statement').innerHTML=statementRows.length?statementRows.map(x=>'<p>'+safe(new Date(x.created_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))+' · '+safe(x.description)+' · '+safe(x.id)+' · '+fmt(x.amount)+' · SIMULAÇÃO</p>').join(''):'<p>Nenhum lançamento fictício.</p>';
    controls.forEach(k=>el(k).disabled=!statementRows.length);
@@ -79,7 +80,7 @@ el('all-csv').onclick=async()=>{
 };
 for(const id of ['from-date','to-date','min-value','max-value','filter-kind'])el(id).oninput=invalidate;
 // Initialize after report controls.
-el('create').onsubmit=async e=>{e.preventDefault();if(!user)return;const f=new FormData(e.target);const r=await db.from('credit_accounts').insert({owner_id:user.id,account_type:f.get('account_type'),display_name:String(f.get('display_name')).trim()});if(r.error)return msg('Não foi possível criar conta: '+r.error.message);e.target.reset();msg('Conta fictícia criada. Nenhum vínculo bancário foi aberto.');await load()};async function load(){invalidate();const r=await db.from('credit_accounts').select('id,account_type,display_name,status,created_at').eq('owner_id',user.id).eq('status','sandbox').order('created_at',{ascending:false});if(r.error)return msg('Erro ao carregar contas.');const accounts=r.data||[];const all=await db.rpc('credit_account_balances');if(all.error)return msg('Erro ao consultar saldos.');const balances={};for(const x of all.data||[])balances[x.account_id]=Number(x.balance);const old=el('selected').value;el('selected').innerHTML=accounts.map(x=>'<option value="'+safe(x.id)+'">'+safe(x.account_type)+' · '+safe(x.display_name)+'</option>').join('');if(accounts.some(x=>x.id===old))el('selected').value=old;await statement();el('accounts').innerHTML=accounts.length?accounts.map(x=>'<div class="account"><strong>'+safe(x.account_type)+' · '+safe(x.display_name)+'</strong><p class="muted">Conta de homologação</p><div class="balance">'+(balances[x.id]==null?"Indisponível":balances[x.id].toLocaleString("pt-BR",{style:"currency",currency:"BRL"}))+'</div><p class="muted">Saldo fictício calculado pelo extrato.</p><small>Identificador interno: '+safe(x.id)+'</small></div>').join(''):'<p>Nenhuma conta fictícia cadastrada.</p>'}
+el('create').onsubmit=async e=>{e.preventDefault();if(!user)return;const f=new FormData(e.target);const r=await db.from('credit_accounts').insert({owner_id:user.id,account_type:f.get('account_type'),display_name:String(f.get('display_name')).trim()});if(r.error)return msg('Não foi possível criar conta: '+r.error.message);e.target.reset();msg('Conta fictícia criada. Nenhum vínculo bancário foi aberto.');await load()};async function load(){invalidate();const r=await db.from('credit_accounts').select('id,account_type,display_name,status,created_at').eq('owner_id',user.id).eq('status','sandbox').order('created_at',{ascending:false});if(r.error)return msg('Erro ao carregar contas.');const accounts=r.data||[];const all=await plan(db,'balances').then(data=>({data})).catch(()=>({error:true}));if(all.error)return msg('Erro ao consultar saldos.');const balances={};for(const x of all.data||[])balances[x.account_id]=Number(x.balance);const old=el('selected').value;el('selected').innerHTML=accounts.map(x=>'<option value="'+safe(x.id)+'">'+safe(x.account_type)+' · '+safe(x.display_name)+'</option>').join('');if(accounts.some(x=>x.id===old))el('selected').value=old;await statement();el('accounts').innerHTML=accounts.length?accounts.map(x=>'<div class="account"><strong>'+safe(x.account_type)+' · '+safe(x.display_name)+'</strong><p class="muted">Conta de homologação</p><div class="balance">'+(balances[x.id]==null?"Indisponível":balances[x.id].toLocaleString("pt-BR",{style:"currency",currency:"BRL"}))+'</div><p class="muted">Saldo contábil fictício. Consulte o disponível acima.</p><small>Identificador interno: '+safe(x.id)+'</small></div>').join(''):'<p>Nenhuma conta fictícia cadastrada.</p>'}
 el('filter').onclick=()=>{statementPage=0;statement()};el('previous').onclick=()=>{if(statementPage>0)statementPage--;statement()};el('next').onclick=()=>{statementPage++;statement()};el('csv-export').onclick=()=>exportCSV(statementRows);el('pdf-export').onclick=()=>downloadPDF(['CREDIT','EXTRATO DE SIMULAÇÃO. SEM VALOR BANCÁRIO.','Conta: '+el('selected').value,'Página: '+(statementPage+1),...statementRows.flatMap(x=>[x.created_at+' | '+x.id,x.description+' | R$ '+x.amount])],'extrato-simulacao');
 
 
