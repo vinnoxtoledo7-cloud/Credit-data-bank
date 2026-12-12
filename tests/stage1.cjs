@@ -9,7 +9,7 @@ book.save(sys.stdout.buffer)`]);
 function fake(){
  const accounts=['a','b'].map(id=>({id,owner_id:'me',account_type:'PF',display_name:'Conta '+id,status:'sandbox'}));
  const entries=Array.from({length:26},(_,i)=>({id:'item'+i,description:'registro '+i,created_at:new Date().toISOString(),amount:i?-1:50,account_id:'a'}));
- const tables={
+ const tables={customer_profiles:[{id:'draft-pj',owner_id:'me',legal_name:'Teste',status:'draft',account_type:'PJ',phone:'11000000000'}],
  admin_members:[{user_id:'admin'}],payroll_cancellations:[],
  payroll_batches:[{id:'draft',company_id:'company',status:'draft',created_by:'me',competence:'11/2026'},{id:'batch',company_id:'company',status:'approved',competence:'12/2026'}],
  payroll_batch_items:[{batch_id:'batch',employee_id:'emp',net_amount:25}],
@@ -25,6 +25,16 @@ function fake(){
  challengeAndVerify:async({code})=>{if(code!=='123456')throw Error();window.step=false;window.verified=true;return ok({})}
  }},
  rpc:async(name,p)=>{
+ if(name==='credit_ops'){
+  if(p.op==='history')return ok({});
+  if(p.op==='submit'&&p.payload.accepted&&p.payload.sample.tipo==='PJ'&&p.payload.document==='04252011000110'){tables.customer_profiles[0].status='submitted';return ok({id:p.target})}
+  if(p.op==='statement')return ok({opening:2,closing:27,credit:50,debit:25,rows:[{day:'2026-12-12',amount:25,description:'Teste de relatório'}]});
+  if(p.op==='desk')return ok({role:'admin',rows:[]});
+  if(p.op==='overview')return ok({PF:1001,PJ:100,events:[],audit:[]});
+  if(p.op==='accounts')return ok(accounts);
+  if(p.op==='devices')return ok([]);
+  if(p.op==='rules')return ok({id:p.target});
+ }
  if(name==='payroll_cancel'){tables.payroll_cancellations.push({batch_id:p.p_batch,cancelled_at:new Date().toISOString()});return ok(null)}
  if(name==='credit_account_balances')return window.fail?{error:true}:ok([{account_id:'a',balance:'25.00'},{account_id:'b',balance:'10.01'}]);
  if(name==='credit_beneficiary_save'){tables.credit_beneficiaries.push({id:'fav',account_id:p.p_account,nickname:p.p_nickname,recipient_name:'Teste',owner_id:'me'});return ok({id:'fav'})}
@@ -69,6 +79,19 @@ function fake(){
  await p.setInputFiles('#csv',{name:'dados.xlsx',mimeType:'application/octet-stream',buffer:fixture});await p.click('#preview');await has('#importpreview','001');await fit();
  console.log(width,'OK');
  }
+ await go('credit-accounts-ledger');
+ await p.selectOption('#scope','all');await p.click('#calculate');await has('#report-lines','Teste de relatório');
+ const [sheet]=await Promise.all([p.waitForEvent('download'),p.click('#outputs button:first-child')]);
+ require('node:child_process').execFileSync('python3',['-c',"import openpyxl,sys; w=openpyxl.load_workbook(open(sys.argv[1],'rb')); assert w.active['F8'].value==25",await sheet.path()]);
+ await go('index');await p.click('button[data-go=profile]');await p.click('[data-case=draft-pj]');
+ const form=p.locator('.case-panel form');
+ for(const [name,value] of Object.entries({document:'04252011000110',postal:'00000000',address:'Rua dos Testes',partners:'Teste',representative:'Teste',beneficiaries:'Teste'}))await form.locator('[name='+name+']').fill(value);
+ await form.locator('input[type=checkbox]').check();
+ await form.locator('[name=file]').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{}')});
+ await form.locator('button[type=submit]').click();await has('.case-panel [role=status]','modelo original');
+ const [sample]=await Promise.all([p.waitForEvent('download'),form.locator('button[type=button]').click()]);
+ await form.locator('[name=file]').setInputFiles(await sample.path());
+ p.once('dialog',d=>d.accept());await form.locator('button[type=submit]').click();await has('[data-case=draft-pj]','Histórico');
  await go('payroll-batches');
  await p.click('[data-batch=draft]');await has('#approvalstatus','Rascunho');
  p.once('dialog',d=>d.accept());
@@ -78,7 +101,7 @@ function fake(){
  await go('admin-console');await has('#message','segundo fator');assert(await p.isHidden('#panel'));
  await go('payroll-payments');
  await has('#reports','Relatório');
- for(const selector of ['#reports button','#items button']){
+ for(const selector of ['#reports button:first-of-type','#items button']){
    const [pdf]=await Promise.all([p.waitForEvent('download'),p.click(selector)]);
    assert(fs.readFileSync(await pdf.path(),'latin1').includes('SEM VALOR'));
  }
@@ -95,6 +118,9 @@ function fake(){
  await p.fill('input[autocomplete=one-time-code]','123456');await p.click('#page-content form button');
  await p.waitForSelector('[data-go=admin]');
  assert.equal(await p.locator('#setup').count(),0);
+ await p.addInitScript(()=>{window.verified=true});await go('admin-console');await has('.metrics','1.001');
+ await p.click('summary:has-text("Contas, bloqueios")');await p.fill('#limit','50');await p.check('#frozen');p.on('dialog',d=>d.type()==='prompt'?d.accept('Justificativa de teste'):d.accept());
+ await p.click('#save-rule');await has('#ops-status','registrada');
  assert.deepEqual(errors,[]);console.log('OK');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

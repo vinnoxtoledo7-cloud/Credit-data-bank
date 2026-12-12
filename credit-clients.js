@@ -1,7 +1,10 @@
 import {returnForVerification} from './shared/security.js';
 import {receiptLines,downloadPDF} from './shared/receipts.js';
+import {watchSession} from './shared/idle.js';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.10';
 const db = createClient('https://jruspbiljejmknjvnesd.supabase.co', 'sb_publishable_02sp2eGomD108oDM1Be8yg_-z7URJmT');
+watchSession(db.auth);
+
 const el = id => document.getElementById(id);
 const money = n => Number(n).toLocaleString('pt-BR', {style:'currency',currency:'BRL'});
 const date = s => new Date(s).toLocaleString('pt-BR', {timeZone:'America/Sao_Paulo'}) + ' (Brasília)';
@@ -29,6 +32,7 @@ async function loadBeneficiaries() {
   for(const b of beneficiaries) {
     option(el('beneficiary'),b.id,`${b.nickname} · ${b.recipient_name}`);
     const row=document.createElement('div'); row.className='row'; p(row,`${b.nickname} · Titular: ${b.recipient_name}`); p(row,`Conta: ${b.account_id}`);
+    const rename=document.createElement("button");rename.textContent="Editar apelido";rename.onclick=()=>run(async()=>{const nickname=prompt("Novo apelido",b.nickname)?.trim();if(!nickname||nickname===b.nickname)return;await checked(db.rpc("credit_beneficiary_save",{p_account:b.account_id,p_nickname:nickname}));await loadBeneficiaries()});row.append(rename);
     const remove=document.createElement('button'); remove.textContent='Remover'; remove.onclick=()=>run(async()=>{
       if(!confirm('Remover este beneficiário? O histórico será preservado.'))return;
       remove.disabled=true;

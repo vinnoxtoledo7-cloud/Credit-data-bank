@@ -1,7 +1,7 @@
 export const disclaimer='COMPROVANTE DE SIMULAÇÃO. SEM VALOR BANCÁRIO.';
 export function receiptLines(t){
  const ok=t.reconciled===true;
- return ['CREDIT DATA BANK',disclaimer,`Identificador: ${t.id}`,`Data: ${new Date(t.created_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})} (Brasília)`,`Origem: ${t.source_name}`,`Conta de origem: ${t.source_account_id}`,`Destino: ${t.destination_name}`,`Conta de destino: ${t.destination_account_id}`,`Valor fictício: ${Number(t.amount).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}`,`Descrição: ${t.description}`,`Status: ${ok?'Simulação confirmada':'Pendente de conciliação'}`,`Conciliação: ${ok?'Um débito e um crédito conferidos':'Divergência; não considerar concluída'}`,...(t.ledger||[]).map(l=>`Lançamento: ${l.id} | ${l.amount}`)];
+ return ['CREDIT',disclaimer,`Identificador: ${t.id}`,`Data: ${new Date(t.created_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})} (Brasília)`,`Origem: ${t.source_name}`,`Conta de origem: ${t.source_account_id}`,`Destino: ${t.destination_name}`,`Conta de destino: ${t.destination_account_id}`,`Valor fictício: ${Number(t.amount).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}`,`Descrição: ${t.description}`,`Status: ${ok?'Simulação confirmada':'Pendente de conciliação'}`,`Conciliação: ${ok?'Um débito e um crédito conferidos':'Divergência; não considerar concluída'}`,...(t.ledger||[]).map(l=>`Lançamento: ${l.id} | ${l.amount}`)];
 }
 // Small, dependency-free PDF writer. WinAnsi Helvetica, wrapped text and pagination.
 export function pdfBytes(lines){
