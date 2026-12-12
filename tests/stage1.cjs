@@ -18,10 +18,11 @@ function fake(){
  credit_accounts:accounts,credit_account_ledger:entries,payroll_companies:[{id:'company',name:'Empresa'}],credit_beneficiaries:[]};
  const ok=data=>({data,error:null});
  return {
- auth:{getUser:async()=>ok({user:{id:'me',email:'qa@example.invalid'}}),onAuthStateChange(){},mfa:{
- getAuthenticatorAssuranceLevel:async()=>ok({currentLevel:'aal1',nextLevel:window.step?'aal2':'aal1'}),
- listFactors:async()=>ok({totp:[{id:'test'}]}),
- challengeAndVerify:async({code})=>{if(code!=='123456')throw Error();window.step=false;return ok({})}
+ auth:{getUser:async()=>ok({user:{id:window.isAdmin?'admin':'me',email:'qa@example.invalid'}}),onAuthStateChange(){},mfa:{
+ getAuthenticatorAssuranceLevel:async()=>ok({currentLevel:window.verified?'aal2':'aal1',nextLevel:window.step?'aal2':'aal1'}),
+ listFactors:async()=>ok({totp:window.isAdmin&&!window.verified?[]:[{id:'test'}]}),
+ enroll:async()=>ok({id:'factor',totp:{qr_code:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"></svg>',secret:'FAKE'}}),
+ challengeAndVerify:async({code})=>{if(code!=='123456')throw Error();window.step=false;window.verified=true;return ok({})}
  }},
  rpc:async(name,p)=>{
  if(name==='payroll_cancel'){tables.payroll_cancellations.push({batch_id:p.p_batch,cancelled_at:new Date().toISOString()});return ok(null)}
@@ -81,12 +82,19 @@ function fake(){
    const [pdf]=await Promise.all([p.waitForEvent('download'),p.click(selector)]);
    assert(fs.readFileSync(await pdf.path(),'latin1').includes('SEM VALOR'));
  }
- await p.addInitScript(()=>{window.step=location.pathname==='/index.html'});
+ await p.addInitScript(()=>{window.step=location.pathname==='/index.html'&&!location.search});
  await go('index');await p.fill('input[autocomplete=one-time-code]','000000');await p.click('form button');await has('[role=status]','Confira');
  await p.fill('input[autocomplete=one-time-code]','123456');await p.click('form button');await has('#balance-amount','35,01');
  await go('credit-clients');await has('#source','Conta a');
  await p.fill('[name=account]','20000000-0000-4000-8000-000000000002');await p.fill('[name=nickname]','Contato');
  await p.click('#beneficiary-form button');await has('#beneficiaries','Contato');
+ await p.addInitScript(()=>{window.isAdmin=true});
+
+ await p.goto('https://test.local/index.html?admin=1');
+ await p.click('#enroll');await has('#setup','Configurar manualmente');
+ await p.fill('input[autocomplete=one-time-code]','123456');await p.click('#page-content form button');
+ await p.waitForSelector('[data-go=admin]');
+ assert.equal(await p.locator('#setup').count(),0);
  assert.deepEqual(errors,[]);console.log('OK');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
