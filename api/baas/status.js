@@ -4,7 +4,7 @@ export default function handler(req,res){
  res.setHeader('X-Content-Type-Options','nosniff');
  if(req.method!=='GET'){res.setHeader('Allow','GET');return res.status(405).json({error:'method_not_allowed'})}
  return res.status(200).json({
-  service:'credit-data-bank-baas',
+  service:'credit-baas',
   environment:'sandbox',
   provider:'unconfigured',
   enabled:false,
